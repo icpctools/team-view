@@ -104,14 +104,14 @@
 
 	<div class="flex flex-col">
 		<div class="text-xl">
-			Submissions{#if data.submissions?.length > 0}
+			Submissions {#if data.submissions?.length > 0}
 				({data.submissions.length}){/if}
 		</div>
 
-		<Table kind="submissions" data={data.submissions} {columns} defaultSortColumn="Time"></Table>
-
 		{#if data.submissions.length === 0}
 			<div>None</div>
+		{:else}
+			<Table kind="submissions" data={data.submissions} {columns} defaultSortColumn="Time"></Table>
 		{/if}
 	</div>
 </div>
