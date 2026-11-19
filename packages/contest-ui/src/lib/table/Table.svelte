@@ -306,7 +306,6 @@
 	style="--table-grid-table-columns: {gridTemplateColumns}"
 	class="w-full relative [overflow-anchor:none]"
 	class:h-full={fitToScreen}
-	class:hidden={data2.length === 0}
 	role="table"
 	aria-label={kind}>
 	<!-- Table header -->
