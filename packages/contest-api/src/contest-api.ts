@@ -750,6 +750,10 @@ export class ContestAPI {
 		try {
 			const opts = fetchOptions(this.credentials);
 			delete opts.signal; // no timeout for long-lived stream
+			opts.headers = {
+				...opts.headers,
+				'Accept-Encoding': 'identity'
+			};
 			const response = await fetch(url, opts);
 			if (!response.ok) {
 				throw new Error(`HTTP error ${response.status}: ${response.statusText}`);
