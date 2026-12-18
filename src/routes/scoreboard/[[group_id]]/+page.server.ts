@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { findById } from '@icpctools/contest-api';
 import { loadContest } from '#lib/state.svelte.js';
 
-export const load = async ({ depends }) => {
+export const load = async ({ params, depends }) => {
 	depends('app:teams', 'app:organizations', 'app:problems', 'app:scoreboard', 'app:resolver-selection');
 
 	const cc = await loadContest();
@@ -11,7 +11,13 @@ export const load = async ({ depends }) => {
 	const contest = cc.getContest();
 	if (!contest) throw error(404);
 
-	const scoreboard = cc.getScoreboard();
+	const groupId = params.group_id;
+	let scoreboard = cc.getScoreboard(groupId);
+	if (!scoreboard) {
+		// might be the first user to access it, try loading it
+		await cc.loadScoreboard(groupId);
+		scoreboard = cc.getScoreboard(groupId);
+	}
 	if (!scoreboard) throw error(404);
 
 	const teams = cc.getTeams();
@@ -33,6 +39,9 @@ export const load = async ({ depends }) => {
 		logos: logos,
 		problems: problems,
 		hasLogos: hasLogos,
-		resolverSel: cc.getResolverSelection()
+		resolverSel: cc.getResolverSelection(),
+		groups: cc.getGroups(),
+		groupId: groupId,
+		mainScoreboardGroupId: cc.getContest()?.main_scoreboard_group_id
 	};
 };
