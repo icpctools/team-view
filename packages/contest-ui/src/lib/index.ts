@@ -35,3 +35,4 @@ export {
 export * from './colors.js';
 export * from './color-util.js';
 export type { Column } from './table/table.js';
+export { slowScrollTo, cancelSlowScroll, type SlowScrollOptions } from './table/slow-scroll.js';
