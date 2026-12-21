@@ -3,7 +3,7 @@
  * controlled, so this animates scrolling directly at a given speed.
  */
 
-export interface SlowScrollOptions {
+export interface ScrollOptions {
 	/** Average scroll speed in pixels per second. Defaults to 150. */
 	speed?: number;
 	/** Minimum duration in milliseconds, so short scrolls aren't abrupt. Defaults to 1000. */
@@ -13,25 +13,20 @@ export interface SlowScrollOptions {
 // in-progress scroll per element, so a new scroll replaces (rather than fights) the old one
 const active = new WeakMap<HTMLElement, () => void>();
 
-/** Cancel any slow scroll in progress on the given element. */
-export function cancelSlowScroll(el: HTMLElement): void {
-	active.get(el)?.();
-}
-
 /**
  * Slowly scroll an element to the given scrollTop. Any previous slow scroll on the same element
  * is cancelled, as is this one if the user scrolls with the wheel, touch, or keyboard.
  * Returns a function to cancel this scroll. onFinish receives false if it was interrupted.
  */
-export function slowScrollTo(
+export function smoothScrollTo(
 	el: HTMLElement,
 	top: number,
-	options: SlowScrollOptions = {},
+	options: ScrollOptions = {},
 	onFinish?: (completed: boolean) => void
 ): () => void {
 	const { speed = 150, minDuration = 1000 } = options;
 
-	cancelSlowScroll(el);
+	active.get(el)?.();
 
 	const start = el.scrollTop;
 	const end = Math.max(0, Math.min(top, el.scrollHeight - el.clientHeight));

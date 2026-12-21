@@ -397,6 +397,6 @@ export interface ResolverPresentation {
 	team_id?: string;
 	award_id?: string;
 	submission_ids?: string[];
-	scroll: string;
-	message: string;
+	scroll?: string;
+	message?: string;
 }
