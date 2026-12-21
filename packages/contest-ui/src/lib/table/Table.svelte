@@ -3,7 +3,7 @@
 	import { fade } from 'svelte/transition';
 	import { smoothFlip } from './smooth-flip.js';
 	import type { Column } from './table.js';
-	import { slowScrollTo, type SlowScrollOptions } from './slow-scroll.js';
+	import { smoothScrollTo, type ScrollOptions } from './smooth-scroll.js';
 
 	interface Props {
 		kind: string;
@@ -101,12 +101,11 @@
 		};
 
 		const scrollDown = () => {
-			const bottom = el.scrollHeight - el.clientHeight;
-			if (bottom <= 0) {
+			if (el.scrollHeight <= el.clientHeight) {
 				waitForOverflow();
 				return;
 			}
-			cancelScroll = slowScrollTo(el, bottom, { speed: AUTO_SCROLL_SPEED_PX_PER_SEC }, (completed) => {
+			cancelScroll = scrollTo('bottom', { speed: AUTO_SCROLL_SPEED_PX_PER_SEC }, (completed) => {
 				if (stopped) return;
 				if (!completed) {
 					waitForOverflow();
@@ -120,7 +119,7 @@
 		};
 
 		const scrollUp = () => {
-			cancelScroll = slowScrollTo(el, 0, { speed: AUTO_SCROLL_RETURN_SPEED_PX_PER_SEC }, waitForOverflow);
+			cancelScroll = scrollTo('top', { speed: AUTO_SCROLL_RETURN_SPEED_PX_PER_SEC }, waitForOverflow);
 		};
 
 		waitForOverflow();
@@ -265,11 +264,22 @@
 		return undefined;
 	}
 
+	/** Scroll the table's scrollable wrapper to either end. */
+	export function scrollTo(
+		position: 'top' | 'bottom',
+		options?: ScrollOptions,
+		onFinish?: (completed: boolean) => void
+	) {
+		const scroller = containerElement && findScrollContainer(containerElement, false);
+		if (!scroller) return;
+		return smoothScrollTo(scroller, position === 'top' ? 0 : scroller.scrollHeight, options, onFinish);
+	}
+
 	/**
 	 * Scroll the nearest scrollable ancestor so that the row with the given key is visible,
 	 * positioned with `rowsBelow` rows visible beneath it (i.e. near the bottom of the view).
 	 */
-	export function scrollToRow(key: T[keyof T], rowsBelow = 0, options?: SlowScrollOptions): void {
+	export function scrollToRow(key: T[keyof T], rowsBelow = 0, options?: ScrollOptions): void {
 		if (!containerElement || !rowGroupElement) return;
 
 		const index = data2.findIndex((object) => object?.[keyProperty] === key);
@@ -287,7 +297,7 @@
 		const rowHeight = rowEl.offsetHeight;
 
 		const top = rowTop + rowHeight * (1 + rowsBelow) - scroller.clientHeight;
-		slowScrollTo(scroller, top, options);
+		smoothScrollTo(scroller, top, options);
 	}
 </script>
 

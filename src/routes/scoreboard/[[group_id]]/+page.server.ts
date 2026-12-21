@@ -3,7 +3,14 @@ import { findById } from '@icpctools/contest-api';
 import { loadContest } from '#lib/state.svelte.js';
 
 export const load = async ({ params, depends }) => {
-	depends('app:teams', 'app:organizations', 'app:problems', 'app:scoreboard', 'app:resolver-selection');
+	depends(
+		'app:teams',
+		'app:organizations',
+		'app:problems',
+		'app:scoreboard',
+		'app:resolver-selection',
+		'app:resolver-presentation'
+	);
 
 	const cc = await loadContest();
 	if (!cc) throw error(404);
@@ -40,6 +47,7 @@ export const load = async ({ params, depends }) => {
 		problems: problems,
 		hasLogos: hasLogos,
 		resolverSel: cc.getResolverSelection(),
+		resolverPres: cc.getResolverPresentation(),
 		groups: cc.getGroups(),
 		groupId: groupId,
 		mainScoreboardGroupId: cc.getContest()?.main_scoreboard_group_id

@@ -11,10 +11,36 @@
 		type Column
 	} from '@icpctools/contest-ui';
 	import { gotoProblem, gotoTeamId } from '#lib/navigation.js';
+	import { tick } from 'svelte';
 
 	let { data } = $props();
 
 	const selectedProblem = $derived(data.problems.find((problem) => problem.id === data.resolverSel?.problem_id));
+
+	// Derive a primitive so unrelated page updates don't restart the scroll.
+	const resolverScroll = $derived(
+		data.resolverPres?.presentation === 'scoreboard' ? data.resolverPres.scroll?.toString() : undefined
+	);
+	let table = $state<ReturnType<typeof Table<ScoreboardRow>>>();
+
+	$effect(() => {
+		if (resolverScroll === 'true') {
+			table?.scrollTo('top');
+		} else if (resolverScroll === 'false') {
+			table?.scrollTo('bottom');
+		}
+	});
+
+	// scroll the selected team's row into view, a couple rows above the bottom of the screen
+	// so that more of the scoreboard above it is visible
+	const selectedTeamId = $derived(data.resolverSel?.team_ids?.[0]);
+
+	$effect(() => {
+		const teamId = selectedTeamId;
+		if (teamId === undefined || !table) return;
+		// wait for the DOM to update (e.g. new rows) before measuring
+		tick().then(() => table?.scrollToRow(teamId, 2));
+	});
 
 	const scoreboard_type = () => data.scoreboard_type;
 	const columns: Column<ScoreboardRow>[] = $derived.by(() => {
@@ -113,6 +139,7 @@
 	{/if}
 
 	<Table
+		bind:this={table}
 		kind="scoreboard"
 		data={data.scoreboard.rows}
 		{columns}
