@@ -3,6 +3,7 @@
 	import { fade } from 'svelte/transition';
 	import { smoothFlip } from './smooth-flip.js';
 	import type { Column } from './table.js';
+	import { slowScrollTo, type SlowScrollOptions } from './slow-scroll.js';
 
 	interface Props {
 		kind: string;
@@ -19,6 +20,8 @@
 		selected?: T[keyof T] | T[keyof T][];
 		/** Id of the selected column. Only highlighted within the selected row(s). */
 		selectedColumn?: string;
+		/** Slowly scroll through the table, looping back to the top. */
+		autoScroll?: boolean;
 	}
 	let {
 		kind,
@@ -31,7 +34,8 @@
 		visibleRowCount = $bindable(Infinity),
 		animationSpeed = 1,
 		selected = undefined,
-		selectedColumn = undefined
+		selectedColumn = undefined,
+		autoScroll = false
 	}: Props = $props();
 
 	// Preserve column identity for the active indicator and direction toggle.
@@ -47,6 +51,14 @@
 		new Set<T[keyof T]>(selected === undefined ? [] : Array.isArray(selected) ? selected : [selected])
 	);
 
+	let rowGroupElement = $state<HTMLDivElement>();
+
+	// auto-scroll timing: hold at the top, scroll slowly to the bottom, hold, then quickly scroll back
+	const AUTO_SCROLL_TOP_HOLD_MS = 15000;
+	const AUTO_SCROLL_BOTTOM_HOLD_MS = 5000;
+	const AUTO_SCROLL_SPEED_PX_PER_SEC = 70;
+	const AUTO_SCROLL_RETURN_SPEED_PX_PER_SEC = 500;
+
 	// calculate visible row count when fitToScreen is enabled
 	$effect(() => {
 		if (fitToScreen && containerHeight && rowHeight) {
@@ -58,6 +70,67 @@
 		}
 	});
 
+	let hasRows = $derived(data.length > 0);
+
+	// autoscroll support
+	$effect(() => {
+		if (!autoScroll || fitToScreen || !hasRows || !containerElement) {
+			return;
+		}
+
+		// respect users who have asked for reduced motion
+		if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+			return;
+		}
+
+		// The wrapper can become scrollable later as contest rows arrive.
+		const el = findScrollContainer(containerElement, false);
+		if (!el) return;
+		let frame = 0;
+		let timer: ReturnType<typeof setTimeout>;
+		let cancelScroll: (() => void) | undefined;
+		let stopped = false;
+
+		const waitForOverflow = () => {
+			if (stopped) return;
+			if (el.scrollHeight > el.clientHeight) {
+				timer = setTimeout(scrollDown, AUTO_SCROLL_TOP_HOLD_MS);
+			} else {
+				frame = requestAnimationFrame(waitForOverflow);
+			}
+		};
+
+		const scrollDown = () => {
+			const bottom = el.scrollHeight - el.clientHeight;
+			if (bottom <= 0) {
+				waitForOverflow();
+				return;
+			}
+			cancelScroll = slowScrollTo(el, bottom, { speed: AUTO_SCROLL_SPEED_PX_PER_SEC }, (completed) => {
+				if (stopped) return;
+				if (!completed) {
+					waitForOverflow();
+				} else if (el.scrollHeight - el.clientHeight - el.scrollTop >= 1) {
+					// More rows arrived during the descent.
+					scrollDown();
+				} else {
+					timer = setTimeout(scrollUp, AUTO_SCROLL_BOTTOM_HOLD_MS);
+				}
+			});
+		};
+
+		const scrollUp = () => {
+			cancelScroll = slowScrollTo(el, 0, { speed: AUTO_SCROLL_RETURN_SPEED_PX_PER_SEC }, waitForOverflow);
+		};
+
+		waitForOverflow();
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+			cancelAnimationFrame(frame);
+			cancelScroll?.();
+		};
+	});
 	let data2 = $derived.by(() => {
 		let sorted = data;
 		if (data && sortCol) {
@@ -177,6 +250,45 @@
 
 		return columnWidths.join(' ');
 	});
+
+	function findScrollContainer(parent: HTMLElement | null, requireOverflow = true): HTMLElement | undefined {
+		while (parent) {
+			const overflowY = getComputedStyle(parent).overflowY;
+			if (
+				(overflowY === 'auto' || overflowY === 'scroll') &&
+				(!requireOverflow || parent.scrollHeight > parent.clientHeight)
+			) {
+				return parent;
+			}
+			parent = parent.parentElement;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Scroll the nearest scrollable ancestor so that the row with the given key is visible,
+	 * positioned with `rowsBelow` rows visible beneath it (i.e. near the bottom of the view).
+	 */
+	export function scrollToRow(key: T[keyof T], rowsBelow = 0, options?: SlowScrollOptions): void {
+		if (!containerElement || !rowGroupElement) return;
+
+		const index = data2.findIndex((object) => object?.[keyProperty] === key);
+		if (index < 0) return;
+
+		const rowEl = rowGroupElement.children[index] as HTMLElement | undefined;
+		const scroller = findScrollContainer(containerElement.parentElement);
+		if (!rowEl || !scroller) return;
+
+		// offsetTop ignores transforms, so this is the row's final position even while rows are
+		// animating. rows are positioned relative to the row group, which is relative to the table
+		const tableTop =
+			containerElement.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+		const rowTop = tableTop + rowGroupElement.offsetTop + rowEl.offsetTop;
+		const rowHeight = rowEl.offsetHeight;
+
+		const top = rowTop + rowHeight * (1 + rowsBelow) - scroller.clientHeight;
+		slowScrollTo(scroller, top, options);
+	}
 </script>
 
 <div
@@ -247,7 +359,7 @@
 	</div>
 
 	<!-- Rows -->
-	<div role="rowgroup" class="relative isolate">
+	<div bind:this={rowGroupElement} role="rowgroup" class="relative isolate">
 		{#each data2 as object, rowIndex (object?.[keyProperty])}
 			{@const key = object[keyProperty]}
 			{@const isSelected = selectedKeys.has(key)}

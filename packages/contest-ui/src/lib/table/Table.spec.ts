@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import Table from './Table.svelte';
 import SimpleColumn from './SimpleColumn.svelte';
 import type { Column } from './table.js';
@@ -80,4 +80,45 @@ test('switching columns uses the initial direction and clears the previous indic
 	await fireEvent.click(score);
 	expect(names()).toEqual(['Alpha', 'Gamma', 'Beta']);
 	expect(score.querySelector('i')).toHaveClass('fa-sort-up');
+});
+
+test('auto-scroll loops on the scrollable wrapper when the table outgrows it', () => {
+	vi.useFakeTimers();
+	const viewport = document.createElement('div');
+	viewport.style.overflowY = 'auto';
+	document.body.append(viewport);
+	let contentHeight = 100;
+	Object.defineProperties(viewport, {
+		clientHeight: { value: 100 },
+		scrollHeight: { get: () => contentHeight }
+	});
+
+	try {
+		render(Table<Row>, { props: { kind: 'test', data, columns, autoScroll: true }, target: viewport });
+		vi.advanceTimersByTime(16000);
+		expect(viewport.scrollTop).toBe(0);
+
+		contentHeight = 200;
+		vi.advanceTimersByTime(14000);
+		expect(viewport.scrollTop).toBe(0);
+		vi.advanceTimersByTime(1500);
+		expect(viewport.scrollTop).toBeGreaterThan(0);
+		expect(viewport.scrollTop).toBeLessThan(100);
+		vi.advanceTimersByTime(2000);
+		expect(viewport.scrollTop).toBe(100);
+		vi.advanceTimersByTime(6000);
+		expect(viewport.scrollTop).toBe(0);
+
+		vi.advanceTimersByTime(15000);
+		const interruptedAt = viewport.scrollTop;
+		expect(interruptedAt).toBeGreaterThan(0);
+		viewport.dispatchEvent(new WheelEvent('wheel'));
+		vi.advanceTimersByTime(14000);
+		expect(viewport.scrollTop).toBe(interruptedAt);
+		vi.advanceTimersByTime(3000);
+		expect(viewport.scrollTop).toBe(100);
+	} finally {
+		viewport.remove();
+		vi.useRealTimers();
+	}
 });
